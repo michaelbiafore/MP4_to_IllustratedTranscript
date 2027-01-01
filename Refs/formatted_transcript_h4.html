@@ -1,0 +1,77 @@
+<style>
+/* ------------------------------------------------------------------
+   Optional fourth heading level for formatted transcripts.
+
+   Injected AFTER Refs/formatted_transcript_style.html with a second
+   pandoc -H, so it inherits the emerald palette and adds only what the
+   base theme leaves undefined: h4 (and h5), plus block-diagram framing
+   for the ```text fences that carry ASCII art.
+
+   Use it only for documents that genuinely nest four levels deep; the
+   base theme alone remains the default.
+   ------------------------------------------------------------------ */
+
+h4 {
+  font-size: 1.02rem;
+  margin-top: 1.6rem;
+  margin-bottom: 0.4rem;
+  margin-left: 0.6rem;
+  color: var(--accent);
+  letter-spacing: -0.1px;
+}
+
+/* A small square marker so the level reads as subordinate to h3 even
+   when the two sit close together. */
+h4::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+  margin-right: 0.55rem;
+  vertical-align: 0.08em;
+}
+
+h5 {
+  font-size: 0.92rem;
+  margin-top: 1.3rem;
+  margin-bottom: 0.3rem;
+  margin-left: 1.2rem;
+  color: var(--text-dim, #475569);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+h4 + p, h4 + ul, h4 + ol, h4 + table, h4 + pre { margin-top: 0.5rem; }
+
+/* ---------- block diagrams ----------------------------------------
+   The base theme styles inline `code` but leaves `pre` to pandoc's
+   defaults, so fenced blocks arrive unframed. ASCII art also needs a
+   tight line height to keep the box-drawing glyphs joined up, and
+   horizontal scrolling rather than wrapping - a wrapped diagram is
+   unreadable. */
+
+pre {
+  background: var(--bg-soft, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+  border-left: 4px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  margin: 1.4rem 0;
+  padding: 0.9rem 1.1rem;
+  line-height: 1.32;
+  overflow-x: auto;
+}
+
+pre > code {
+  background: none;
+  padding: 0;
+  font-size: 0.84em;
+  white-space: pre;
+}
+
+@media print {
+  pre { break-inside: avoid; }
+}
+</style>

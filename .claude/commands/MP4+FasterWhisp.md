@@ -82,6 +82,8 @@ Everything else is unchanged, and the same reusable scripts apply:
 - `scripts/mp4wizwhisp_curate.py` — `picks.json` → `*_figs_filtered/` + manifest
 - `scripts/inline_reveal.py` — inline cached reveal.js v5.1.0 into the deck source
 - `scripts/embed_slide_images.py` — base64-inline all slide images
+- `scripts/heading_backlinks.py` — every H2/H3 of the transcript HTML links back to the
+  TOC (the last step of Phase 6; standard for all formatted transcripts)
 - `Refs/formatted_transcript_style.html` — the emerald HTML transcript theme
 
 The **Core principle — what counts as an "interesting" screenshot** section and the **Quality
@@ -94,9 +96,36 @@ base64, zero external refs, every TOC link resolving).
 
 ## Output (same as `/MP4+WizWhisp`)
 
-- `Output/Formatted/{Title_Case}_FORMATTED_TRANSCRIPT.{md,html}`
+- `Output/Formatted/{Title_Case}_TRANSCRIPT.{md,html}`
 - `Output/Slides/{Title_Case}_{N}_SLIDES.html`
 
 Report: model/device used and transcript segment/word counts (Phase A), plus the standard
 runtime/resolution, raw → kept frame counts (with exclusions), output paths/sizes, and all
 verification results.
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command it is already wired in** — see the HTML build step above. Do not drop
+it or move it earlier in the sequence.

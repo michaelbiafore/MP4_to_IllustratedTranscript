@@ -25,6 +25,35 @@ import requests
 
 COOKIE_PATH = Path("cookies_udemy.json")
 
+# Credentials live in Cookies/ now. The historical project-root default above is kept
+# only so existing callers keep working; resolve_cookie_path() is what new code uses.
+# Measured 2026-11-14: Cookies/cookies_udemy.json and the project-root file both 403;
+# only Cookies/www.udemy.com_cookies.json (a Cookie-Editor export) authenticates.
+COOKIE_SEARCH = [
+    Path("Cookies/www.udemy.com_cookies.json"),
+    Path("Cookies/cookies_udemy.json"),
+    Path("cookies_udemy.json"),
+]
+
+
+def resolve_cookie_path(explicit: Path | None = None) -> Path:
+    """First cookie file that exists, in preference order; else raise with the list."""
+    if explicit:
+        p = Path(explicit)
+        if not p.exists():
+            raise FileNotFoundError(f"--cookies {p} does not exist.")
+        return p
+    for p in COOKIE_SEARCH:
+        if p.exists():
+            return p
+    for p in sorted(Path("Cookies").glob("*udemy*.json")) if Path("Cookies").is_dir() else []:
+        return p
+    tried = "\n  ".join(str(p) for p in COOKIE_SEARCH)
+    raise FileNotFoundError(
+        f"No Udemy cookie file found. Tried:\n  {tried}\n"
+        "Export from Cookie-Editor on a udemy.com tab, or run with --login <email>."
+    )
+
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -106,6 +135,12 @@ def make_session(cookie_path: Path = COOKIE_PATH) -> requests.Session:
             domain=(c.get("domain") or ".udemy.com"),
             path=c.get("path") or "/",
         )
+
+    # api-2.0 wants the access_token as a Bearer header as well as a cookie. Cookies
+    # alone were measured insufficient on some exports.
+    token = next((c["value"] for c in cookies if c["name"] == "access_token"), None)
+    if token:
+        sess.headers["Authorization"] = f"Bearer {token}"
 
     return sess
 

@@ -1,0 +1,192 @@
+<style>
+/* ------------------------------------------------------------------
+   Supplementary theme for CCAR-P_Strategy_3PassesOver7Domains_01.html
+
+   Injected AFTER Refs/formatted_transcript_style.html with a second
+   pandoc -H, so it inherits the emerald palette and overrides only
+   what this document adds: a fourth heading level, part banners,
+   coloured callout boxes, and inline-SVG figure framing.
+   ------------------------------------------------------------------ */
+
+:root {
+  --em-bg:      #ecfdf5;   /* emerald tint      — concepts            */
+  --indigo:     #4338ca;   --indigo-bg: #eef2ff;  /* decision rules   */
+  --amber:      #d97706;   --amber-bg:  #fffbeb;  /* drills           */
+  --red:        #dc2626;   --red-bg:    #fef2f2;  /* traps            */
+  --cyan:       #0891b2;   --cyan-bg:   #ecfeff;  /* facts to learn   */
+  --violet:     #7c3aed;   --violet-bg: #faf5ff;  /* look-alike pairs */
+  --slate:      #64748b;   --slate-bg:  #f8fafc;  /* caveats, gaps    */
+  --teal:       #0f766e;   --teal-bg:   #f0fdfa;  /* exit tests       */
+}
+
+/* ---------- a fourth visible heading level ------------------------ */
+
+h2 { font-size: 1.62rem; }
+
+h3 {
+  font-size: 1.3rem;
+  color: #0f172a;
+  border-left: 5px solid var(--accent);
+  padding-left: 0.7rem;
+  margin-top: 2.4rem;
+}
+
+h4 {
+  font-size: 1.04rem;
+  color: var(--accent);
+  margin-top: 1.7rem;
+  margin-bottom: 0.4rem;
+  letter-spacing: -0.1px;
+}
+
+h5 {
+  font-size: 0.93rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 1.4rem;
+  margin-bottom: 0.3rem;
+}
+
+/* Indentation and a small marker carry the hierarchy, alongside size and colour.
+   Deliberately applied to the HEADINGS only: indenting every following sibling with
+   `h4 ~ p` shifts the rest of the document, not just that one subsection. */
+h3 + p, h3 + ul, h3 + ol, h3 + table, h4 + p, h4 + ul, h4 + ol { margin-top: 0.5rem; }
+h4 { margin-left: 0.6rem; }
+h4::before {
+  content: "";
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+  margin-right: 0.55rem;
+  vertical-align: 0.08em;
+}
+h5 { margin-left: 1.2rem; }
+
+/* The Table of Contents box. The theme shades `h2#table-of-contents + ul`, which
+   this document's TOC defeats by opening with a bold group label rather than a list,
+   so the whole block is wrapped in a `.toc` div instead. */
+.toc {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.6rem 1.1rem;
+  margin-top: 0.9rem;
+}
+.toc > p { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
+.toc > p:first-child { margin-top: 0.2rem; }
+.toc ul { margin: 0.2rem 0; }
+
+/* ---------- part banners ------------------------------------------ */
+
+h2.part {
+  background: var(--accent);
+  color: #ffffff;
+  border-top: none;
+  border-radius: 10px;
+  padding: 1rem 1.3rem;
+  margin-top: 3.4rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.3px;
+}
+h2.part a.toclink, h2.part a.toclink:hover { color: #ffffff; }
+h2.part + p { font-style: italic; color: var(--text-dim); margin-top: 0.7rem; }
+
+h2.part.p2 { background: var(--indigo); }
+h2.part.p3 { background: var(--amber); }
+
+/* ---------- coloured callout boxes -------------------------------- */
+
+.box {
+  margin: 1.45rem 0;
+  padding: 0.95rem 1.25rem;
+  border: 1px solid var(--slate);
+  border-left-width: 6px;
+  border-radius: 10px;
+  background: var(--slate-bg);
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+.box > :first-child { margin-top: 0; }
+.box > :last-child  { margin-bottom: 0; }
+.box table { margin: 0.8rem 0 0.4rem; font-size: 0.9rem; }
+.box ul, .box ol { margin: 0.4rem 0 0.4rem 0; padding-left: 1.3rem; }
+.box li { margin: 0.22rem 0; }
+.box blockquote { background: rgba(255,255,255,0.65); margin: 0.7rem 0; }
+
+.lbl {
+  display: block;
+  font-weight: 800;
+  font-size: 0.73rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+  color: var(--slate);
+}
+
+.box.concept { border-color: var(--accent); background: var(--em-bg); }
+.box.concept .lbl { color: var(--accent); }
+
+.box.rule    { border-color: var(--indigo); background: var(--indigo-bg); }
+.box.rule .lbl { color: var(--indigo); }
+
+.box.trap    { border-color: var(--red); background: var(--red-bg); }
+.box.trap .lbl { color: var(--red); }
+
+.box.drill   { border-color: var(--amber); background: var(--amber-bg); }
+.box.drill .lbl { color: var(--amber); }
+
+.box.fact    { border-color: var(--cyan); background: var(--cyan-bg); }
+.box.fact .lbl { color: var(--cyan); }
+
+.box.pair    { border-color: var(--violet); background: var(--violet-bg); }
+.box.pair .lbl { color: var(--violet); }
+
+.box.gap     { border-color: var(--slate); background: var(--slate-bg); }
+.box.gap .lbl { color: var(--slate); }
+
+.box.exit    { border-color: var(--teal); background: var(--teal-bg); }
+.box.exit .lbl { color: var(--teal); }
+
+/* The answer key that follows an exit test (revision 02 only). Deliberately the same
+   hue as the test it answers, so the pair reads as one unit — and separated from it by
+   ground rather than by colour: tinted question, white answer. */
+.box.key     { border-color: var(--teal); background: #ffffff; }
+.box.key .lbl { color: var(--teal); }
+.box.key table { width: 100%; }
+.box.key table td:first-child { width: 26%; }
+
+/* A box that should read as the loudest thing on the screen. */
+.box.loud { border-width: 2px; border-left-width: 8px; box-shadow: 0 4px 18px rgba(15,23,42,0.07); }
+
+/* ---------- inline SVG figures ------------------------------------ */
+
+svg {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+/* ---------- table of contents: show the nesting ------------------- */
+
+h2#table-of-contents + ul > li { margin: 0.3rem 0; }
+h2#table-of-contents + ul > li > strong { color: #0f172a; }
+h2#table-of-contents + ul ul { margin: 0.18rem 0 0.45rem 0; }
+h2#table-of-contents + ul ul li { font-size: 0.95rem; }
+
+/* ---------- misc --------------------------------------------------- */
+
+table th { font-size: 0.93rem; }
+td code, th code { white-space: nowrap; }
+mark { background: #fef08a; padding: 0.05em 0.25em; border-radius: 3px; }
+
+@media print {
+  .box { break-inside: avoid; }
+  h2.part { break-before: page; }
+}
+</style>

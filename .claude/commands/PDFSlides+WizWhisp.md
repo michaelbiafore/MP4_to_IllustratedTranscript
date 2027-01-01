@@ -147,6 +147,16 @@ Must be fully self-contained AND **email-portable in size**. High-res slide PNGs
    ```
    `-H` appends the emerald theme **after** pandoc's default CSS (don't use `--css`). `--embed-resources` base64-inlines every image. `-f markdown-implicit_figures` keeps images inline.
 
+3. **Heading backlinks** (standard for every formatted transcript — see
+   `Notes/FormattedTranscript_Style.md` §5.1). Straight after pandoc, make every H2/H3 a
+   link back to the Table of Contents, so a reader deep in a long document gets back to the
+   map in one click:
+   ```
+   ../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "{BASENAME}.html"
+   ```
+   It needs no per-document input, and it is idempotent (it strips any previous wrappers and
+   its own CSS first), so rebuilds and re-runs are free. `--strip` reverses it.
+
 **Verify (do not skip):**
 - Images embedded: `grep -c 'data:image' f.html` **==** number of slides.
 - Portable: `grep -c 'src="\.\."' f.html` **== 0** (no external image refs).
@@ -157,6 +167,8 @@ Must be fully self-contained AND **email-portable in size**. High-res slide PNGs
   grep -oE 'href="#[^"]+"'      f.html | sed -E 's/href="#([^"]+)"/\1/' | sort -u > hrefs
   comm -23 hrefs ids   # MUST be empty; if not, fix the TOC hrefs to match the generated ids
   ```
+- **One TOC backlink per section heading**: `grep -c 'class="toclink"' f.html` == the
+  `<h2 id=` + `<h3 id=` count **− 1** (the TOC does not link to itself).
 - Report the final HTML size (target well under 25 MB for email).
 
 ---
@@ -185,3 +197,30 @@ Must be fully self-contained AND **email-portable in size**. High-res slide PNGs
 - PyMuPDF (`fitz`) for PDF→PNG; Pillow for montages and the PNG→JPEG size pass
 - pandoc 3.6.x with `--embed-resources` + `-H` emerald theme
 - Sibling commands: `MP4+WizWhisp` (video version, with frame extraction/curation), `slidefy-pdf` (PDF → slide *deck*)
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command it is already wired in** — see the HTML build step above. Do not drop
+it or move it earlier in the sequence.

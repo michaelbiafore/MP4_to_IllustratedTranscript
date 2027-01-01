@@ -8,13 +8,13 @@ Convert a formatted YouTube transcript (with video screenshots) into a summarize
 
 Parse the arguments as: `<input_file> [num_slides]`
 
-- **input_file** (required): Path to a formatted transcript (typically `*_FORMATTED_TRANSCRIPT.md`)
+- **input_file** (required): Path to a formatted transcript (typically `*_TRANSCRIPT.md`)
 - **num_slides** (optional): Target number of slides to generate (default: 12)
 
 Examples:
 ```
-/slidefy-youtube Output/Formatted/My_Video_FORMATTED_TRANSCRIPT.md 10
-/slidefy-youtube My_Video_FORMATTED_TRANSCRIPT.md
+/slidefy-youtube Output/Formatted/My_Video_TRANSCRIPT.md 10
+/slidefy-youtube My_Video_TRANSCRIPT.md
 ```
 
 ## Instructions
@@ -282,3 +282,33 @@ Before finalizing, verify:
 - [ ] Color classes applied consistently (highlight=blue, warning=red, success=green)
 - [ ] reveal.js CDN links are version 5.1.0
 - [ ] **Images inlined as base64** — `embed_slide_images.py` ran successfully; `grep -c 'data:image' HTML` equals the `<img>` tag count; zero missing images reported
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command:** it does not build a formatted-transcript HTML itself, so there is
+nothing to run here *today*. Apply the rule the moment that changes — if this command
+grows an HTML document with a Table of Contents, or you hand its output to a `/format-*`
+command, that document gets the backlinks. **Slide decks are exempt**: a reveal.js deck
+has no TOC, and its navigation is the deck itself.

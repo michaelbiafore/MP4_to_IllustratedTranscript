@@ -1,0 +1,87 @@
+<style>
+/* ---------------------------------------------------------------------------
+   Depth rules for SCORM-module transcripts.
+
+   Injected with a SECOND pandoc -H, after Refs/formatted_transcript_style.html,
+   which styles H1-H3 only. A source module nests four or five levels deep -- a
+   screen subsection holds a tab strip or a click-down, which holds its own body --
+   and with no rules past H3 every one of those levels rendered at the same visual
+   weight. Omit this header and the hierarchy silently flattens again; the build
+   check is that the page carries TWO <style> blocks.
+   Palette and type stack are the emerald theme's own.
+   --------------------------------------------------------------------------- */
+
+h4 {
+  font-size: 1.02rem;
+  margin-top: 1.9rem;
+  margin-bottom: 0.5rem;
+  color: #0f172a;
+  letter-spacing: -0.1px;
+}
+
+/* A tab label, a panel sub-head, or a click-down summary. Subordinate to the H4
+   above it: smaller, lighter, and set apart by a short accent rule rather than by
+   weight alone, so a run of them reads as a list of facets. */
+h5 {
+  font-size: 0.93rem;
+  font-weight: 600;
+  font-style: normal;          /* browser defaults italicise h5/h6 */
+  margin: 1.35rem 0 0.35rem;
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--accent);
+  color: #0f172a;
+}
+
+h6 {
+  font-size: 0.87rem;
+  font-weight: 600;
+  font-style: normal;
+  margin: 1.1rem 0 0.3rem;
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--border);
+  color: var(--text-dim);
+  text-transform: none;
+}
+
+/* The body belonging to the heading immediately above it. Indented to the same
+   gutter as its heading's rule, and a step down in size. */
+.subbody {
+  margin: 0 0 1rem 0.7rem;
+  padding-left: 0.85rem;
+  border-left: 1px solid var(--border);
+  font-size: 0.955em;
+}
+.subbody > :first-child { margin-top: 0.2rem; }
+.subbody > :last-child  { margin-bottom: 0.2rem; }
+
+/* Nested one level further: no second border, just more indent, so deep content
+   does not grow a ladder of rules down the page. */
+.subbody .subbody {
+  border-left: none;
+  margin-left: 0.2rem;
+  padding-left: 0.85rem;
+  font-size: 1em;
+}
+
+/* Tables and figures inside an indented body should not be shrunk twice. */
+.subbody table { font-size: 0.95rem; }
+.subbody svg { margin-left: 0; }
+
+/* The per-screen meta line ("4 min · Watch Out") sits under its H3. */
+h3 + p > em:only-child {
+  display: inline-block;
+  margin-top: 0.1rem;
+  text-transform: uppercase;
+  font-style: normal;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+/* Figure captions. */
+p > em:only-child { line-height: 1.5; }
+
+@media print {
+  .subbody { break-inside: avoid-page; }
+}
+</style>

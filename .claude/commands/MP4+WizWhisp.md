@@ -110,7 +110,7 @@ This copies each pick to `Input/{slug}_figs_filtered/frame_{MMM}m{SS}s_screen_{N
 
 ## Phase 5 — Write the formatted Markdown
 
-Output to `Output/Formatted/{Title_Case_With_Underscores}_FORMATTED_TRANSCRIPT.md`. Derive the filename from the H1 title (lowercase→Title_Case, ~6 words), not from the slug.
+Output to `Output/Formatted/{Title_Case_With_Underscores}_TRANSCRIPT.md`. Derive the filename from the H1 title (lowercase→Title_Case, ~6 words), not from the slug.
 
 ### Header block
 ```
@@ -149,13 +149,23 @@ Output to `Output/Formatted/{Title_Case_With_Underscores}_FORMATTED_TRANSCRIPT.m
 
 Must be fully self-contained (works after emailing to a machine with no shared paths or CDN). Build **from `Output/Formatted/`** so the `../../Input/...` image paths resolve:
 ```
-pandoc -f markdown-implicit_figures "{Title}_FORMATTED_TRANSCRIPT.md" \
+pandoc -f markdown-implicit_figures "{Title}_TRANSCRIPT.md" \
   -s --embed-resources \
   -H "../../Refs/formatted_transcript_style.html" \
   --metadata title="{Title}" \
-  -o "{Title}_FORMATTED_TRANSCRIPT.html"
+  -o "{Title}_TRANSCRIPT.html"
 ```
 - `-H` appends the emerald theme AFTER pandoc's default CSS (don't use `--css`). `--embed-resources` base64-inlines every image. `-f markdown-implicit_figures` keeps images inline.
+
+**Heading backlinks** (standard for every formatted transcript — see
+`Notes/FormattedTranscript_Style.md` §5.1). Straight after pandoc, make every H2/H3 a
+link back to the Table of Contents, so a reader deep in a long document gets back to the
+map in one click:
+```
+../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "{Title}_TRANSCRIPT.html"
+```
+It needs no per-document input, and it is idempotent (it strips any previous wrappers and
+its own CSS first), so rebuilds and re-runs are free. `--strip` reverses it.
 
 **Verify (do not skip):**
 - Figures embedded: `grep -c 'data:image'` == number of figures.
@@ -167,6 +177,8 @@ pandoc -f markdown-implicit_figures "{Title}_FORMATTED_TRANSCRIPT.md" \
   grep -oE 'href="#[^"]+"'      f.html | sed -E 's/href="#([^"]+)"/\1/' | sort -u > hrefs
   comm -23 hrefs ids   # MUST be empty; if not, fix the TOC hrefs to match the generated ids
   ```
+- **One TOC backlink per section heading**: `grep -c 'class="toclink"' f.html` == the
+  `<h2 id=` + `<h3 id=` count **− 1** (the TOC does not link to itself).
 
 ---
 
@@ -211,7 +223,7 @@ Naked-Presenter style; **must be email-portable** — reveal.js inlined (no CDN)
 - [ ] Timestamps at ~5-min intervals.
 - [ ] HTML transcript: emerald theme applied, every image base64-embedded, zero external refs, **every TOC link resolves** (`comm` check empty).
 - [ ] Slide deck: reveal.js inlined (zero CDN), all images base64, no fragment classes, `transition: 'fade'`, lightbox present, section count reported.
-- [ ] Files named `{Title_Case}_FORMATTED_TRANSCRIPT.{md,html}` in `Output/Formatted/` and `{Title_Case}_{N}_SLIDES.html` in `Output/Slides/`.
+- [ ] Files named `{Title_Case}_TRANSCRIPT.{md,html}` in `Output/Formatted/` and `{Title_Case}_{N}_SLIDES.html` in `Output/Slides/`.
 
 ## Reusable scripts this command uses
 - `scripts/mp4wizwhisp_montage.py` — raw frames → labeled contact sheets
@@ -220,3 +232,30 @@ Naked-Presenter style; **must be email-portable** — reveal.js inlined (no CDN)
 - `scripts/embed_slide_images.py` — base64-inline all slide images
 - `scripts/_export_wizwhisp.py` — WizWhisp DB → RAW_TRANSCRIPT.txt (fallback when no transcript file is given)
 - `Refs/formatted_transcript_style.html` — the emerald HTML transcript theme
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command it is already wired in** — see the HTML build step above. Do not drop
+it or move it earlier in the sequence.

@@ -38,7 +38,11 @@ def main(path):
         if not src or not alt:
             return m.group(0)
         label, cap = alt.group(1), alt.group(2).replace("&quot;", '"')
-        return (f'<figure class="shot"><img src="{src.group(1)}" alt="{label}" />'
+        # Carry any anchor id onto the <figure>, so in-document links to a
+        # specific figure keep resolving after the rewrap.
+        fid = re.search(r'\bid="([^"]+)"', attrs)
+        fattr = f' id="{fid.group(1)}"' if fid else ""
+        return (f'<figure class="shot"{fattr}><img src="{src.group(1)}" alt="{label}" />'
                 f'<figcaption>{label}: {cap}</figcaption></figure>')
 
     html, n = IMG.subn(repl, html)

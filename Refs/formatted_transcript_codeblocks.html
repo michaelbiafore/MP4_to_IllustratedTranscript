@@ -1,0 +1,28 @@
+<style>
+/* Source-code appendix blocks (pandoc skylighting output).
+   The base emerald theme styles inline `code` chips but leaves <pre> unstyled,
+   so a long verbatim code appendix renders as loose body-spaced plain text.
+   Scoped to pre.sourceCode so inline code and .practice-code are untouched. */
+pre.sourceCode {
+  background: #f8fafc;
+  border: 1px solid var(--border, #e2e8f0);
+  border-left: 4px solid var(--accent, #059669);
+  border-radius: 8px;
+  padding: 1rem 1.1rem;
+  margin: 1.4rem 0;
+  overflow-x: auto;
+  font-family: "SF Mono", "Fira Code", Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+}
+pre.sourceCode code { background: none; padding: 0; font-size: inherit; }
+/* Do NOT set display:block on the line spans. Pandoc emits a literal newline
+   between them inside white-space:pre, so block spans turn every newline into
+   an extra empty line box. Its own inline-block is what keeps lines compact. */
+pre.sourceCode code > span { line-height: 1.45; }
+/* Pandoc emits an empty anchor per line for deep-linking; keep it out of the flow. */
+pre.sourceCode code > span > a:first-child { text-decoration: none; }
+@media print {
+  pre.sourceCode { page-break-inside: auto; font-size: 10px; }
+}
+</style>

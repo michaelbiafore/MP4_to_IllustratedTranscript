@@ -1,0 +1,35 @@
+<style>
+/* ------------------------------------------------------------------
+   Optional table-width override for formatted transcripts.
+
+   Injected AFTER Refs/formatted_transcript_style.html with an extra
+   pandoc -H, so it inherits the emerald palette and changes nothing
+   but column sizing.
+
+   Why it exists: pandoc computes a <col style="width:N%"> for every
+   column from the *source markdown's* column text widths. In a table
+   where one column holds a paragraph of prose and the others hold
+   short labels, that heuristic hands the prose column a small share
+   and renders it as a one-word-per-line ribbon several screens tall.
+
+   Letting the browser's auto table layout size the columns by their
+   actual content fixes it. `!important` is required: an inline style
+   on <col> otherwise beats any stylesheet rule.
+
+   Use it only for documents with prose-heavy tables of four or more
+   columns; the base theme alone remains the default.
+   ------------------------------------------------------------------ */
+
+table { table-layout: auto; }
+table colgroup col { width: auto !important; }
+
+/* With auto layout a long table can still exceed the reading column on a
+   narrow window. Scroll it horizontally inside its own box rather than
+   letting it push the page sideways. */
+.table-scroll { overflow-x: auto; }
+
+@media print {
+  table { break-inside: auto; }
+  tr    { break-inside: avoid; }
+}
+</style>

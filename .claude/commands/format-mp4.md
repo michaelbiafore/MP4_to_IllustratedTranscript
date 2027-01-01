@@ -81,16 +81,25 @@ Examples:
       1. Take the H1 title of your formatted output
       2. Lowercase it, replace spaces with hyphens, strip punctuation except hyphens
       3. Truncate to ~6 words (enough to be recognizable)
-      4. Append `_FORMATTED_TRANSCRIPT.md`
-    - Output to `Output/Formatted/{title_slug}_FORMATTED_TRANSCRIPT.md`
+      4. Append `_TRANSCRIPT.md`
+    - Output to `Output/Formatted/{title_slug}_TRANSCRIPT.md`
     - Create `Output/Formatted/` directory if needed
 
 11. **Generate HTML with clickable TOC** (if pandoc is available):
     ```bash
-    pandoc -f markdown-implicit_figures "Output/Formatted/{slug}_FORMATTED_TRANSCRIPT.md" \
-        -s -o "Output/Formatted/{slug}_FORMATTED_TRANSCRIPT.html"
+    pandoc -f markdown-implicit_figures "Output/Formatted/{slug}_TRANSCRIPT.md" \
+        -s -o "Output/Formatted/{slug}_TRANSCRIPT.html"
     ```
-    If pandoc is not available, skip this step silently.
+    Then make every section heading a link back to the Table of Contents — standard for
+    all formatted transcripts (see `Notes/FormattedTranscript_Style.md` §5.1):
+    ```bash
+    .venv/Scripts/python.exe scripts/heading_backlinks.py \
+        "Output/Formatted/{slug}_TRANSCRIPT.html"
+    ```
+    Unconditional (it needs no per-document input) and idempotent, so it is safe on a
+    rebuild. Verify: the `class="toclink"` count == the `<h2 id=`+`<h3 id=` count − 1.
+
+    If pandoc is not available, skip this whole step silently.
 
 ---
 
@@ -143,3 +152,30 @@ Before finalizing, verify:
 - [ ] Table of Contents has working anchor links
 - [ ] Speaker's original words are preserved (not paraphrased)
 - [ ] Speakers are identified by name where possible
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command it is already wired in** — see the HTML build step above. Do not drop
+it or move it earlier in the sequence.

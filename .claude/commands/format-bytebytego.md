@@ -4,9 +4,9 @@ Turn a **local screen-recording of a ByteByteGo "Build with Claude Code" session
 
 This command bakes in all the design decisions used to produce the reference files in `Output/Formatted/`:
 
-- `Build_with_Claude_Code_Session_1_Onboarding_Context_Skills_FORMATTED_TRANSCRIPT.{md,html}`
-- `Build_with_Claude_Code_Session_2_Agentic_Engineering_FORMATTED_TRANSCRIPT.{md,html}`
-- `Build_with_Claude_Code_Office_Hours_QA_FORMATTED_TRANSCRIPT.{md,html}`
+- `Build_with_Claude_Code_Session_1_Onboarding_Context_Skills_TRANSCRIPT.{md,html}`
+- `Build_with_Claude_Code_Session_2_Agentic_Engineering_TRANSCRIPT.{md,html}`
+- `Build_with_Claude_Code_Office_Hours_QA_TRANSCRIPT.{md,html}`
 
 **Arguments**: $ARGUMENTS
 
@@ -84,7 +84,7 @@ These recordings are **Zoom/screen captures**: most of the runtime is a webcam (
 
 ## Phase 3 — Write the formatted markdown
 
-Output to `Output/Formatted/{Title_Case_With_Underscores}_FORMATTED_TRANSCRIPT.md`. Match the reference files exactly:
+Output to `Output/Formatted/{Title_Case_With_Underscores}_TRANSCRIPT.md`. Match the reference files exactly:
 
 ### Header block (top of file)
 ```
@@ -127,17 +127,27 @@ The HTML must be **fully self-contained** (works after emailing to a machine wit
 1. The theme lives in **`Refs/formatted_transcript_style.html`** (a `<style>` block: emerald accent `#059669`, sans-serif `-apple-system, "Segoe UI", Roboto…`, 880px column, boxed TOC via `h2#table-of-contents + ul`, green blockquote left-bars, green table headers, images with border/radius/shadow). If that file is missing, recreate it from the Session 2 HTML's custom `<style>` block.
 2. **Build from `Output/Formatted/`** (so the `../../Input/...` image paths resolve), embedding everything:
    ```
-   pandoc -f markdown-implicit_figures "{Title}_FORMATTED_TRANSCRIPT.md" \
+   pandoc -f markdown-implicit_figures "{Title}_TRANSCRIPT.md" \
      -s --embed-resources \
      -H "../../Refs/formatted_transcript_style.html" \
      --metadata title="{Title}" \
-     -o "{Title}_FORMATTED_TRANSCRIPT.html"
+     -o "{Title}_TRANSCRIPT.html"
    ```
    - `-H` (include-in-header) appends the theme AFTER pandoc's default CSS so it overrides. Don't use `--css` (won't embed).
    - `--embed-resources` base64-inlines every image.
    - `-f markdown-implicit_figures` keeps images inline (no `<figure>` wrapping).
 
-3. **Verify** (do not skip):
+3. **Heading backlinks** (standard for every formatted transcript — see
+   `Notes/FormattedTranscript_Style.md` §5.1). Straight after pandoc, make every H2/H3 a
+   link back to the Table of Contents, so a reader deep in a long document gets back to the
+   map in one click:
+   ```
+   ../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "{Title}_TRANSCRIPT.html"
+   ```
+   It needs no per-document input, and it is idempotent (it strips any previous wrappers and
+   its own CSS first), so rebuilds and re-runs are free. `--strip` reverses it.
+
+4. **Verify** (do not skip):
    - Figures embedded: `grep -c 'data:image'` == number of figures.
    - Portable: `grep -c 'src="\.\.'` == **0** (no external image refs).
    - Theme applied: file contains `#059669` and `-apple-system`.
@@ -148,6 +158,8 @@ The HTML must be **fully self-contained** (works after emailing to a machine wit
      comm -23 hrefs ids   # must be empty
      ```
      If not empty, fix the TOC hrefs to match the generated ids (remember pandoc keeps the dots).
+   - **One TOC backlink per section heading**: `grep -c 'class="toclink"' f.html` == the
+     `<h2 id=` + `<h3 id=` count **− 1** (the TOC does not link to itself).
 
 ---
 
@@ -167,7 +179,7 @@ The HTML must be **fully self-contained** (works after emailing to a machine wit
 - [ ] Header block + intro blockquote + Key Takeaways table present; speakers labeled; artifacts corrected and noted.
 - [ ] Timestamps at ~5-min intervals; figures at the right demo points.
 - [ ] HTML: emerald theme applied, every image base64-embedded, zero external refs, every TOC link resolves.
-- [ ] Files named `{Title_Case}_FORMATTED_TRANSCRIPT.{md,html}` in `Output/Formatted/`.
+- [ ] Files named `{Title_Case}_TRANSCRIPT.{md,html}` in `Output/Formatted/`.
 
 ## Reference templates in this repo
 - `scripts/_export_wizwhisp.py` — DB → RAW_TRANSCRIPT.txt
@@ -175,3 +187,30 @@ The HTML must be **fully self-contained** (works after emailing to a machine wit
 - `scripts/_curate_bbg03.py` — copy curated frames + write manifest
 - `scripts/filter_frames.py` — pHash dedup (slide-heavy talks only)
 - `Refs/formatted_transcript_style.html` — the emerald HTML theme
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command it is already wired in** — see the HTML build step above. Do not drop
+it or move it earlier in the sequence.

@@ -22,6 +22,25 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+def _frame_path(figs_dir, idx):
+    """Resolve frame <idx> regardless of zero-padding width.
+
+    Extraction width varies across the pipeline (frame_%04d for 5 s sampling,
+    frame_%05d for 1 fps on long videos), so try the common widths and fall
+    back to a glob rather than assuming one format.
+    """
+    from pathlib import Path as _P
+    d = _P(figs_dir)
+    for width in (4, 5, 6):
+        p = d / f"frame_{idx:0{width}d}.jpg"
+        if p.exists():
+            return p
+    hits = sorted(d.glob(f"frame_*{idx}.jpg"))
+    for h in hits:
+        if h.stem.split("_")[-1].lstrip("0") == str(idx):
+            return h
+    raise FileNotFoundError(f"no frame {idx} in {d}")
+
 ap = argparse.ArgumentParser()
 ap.add_argument("figs_dir")
 ap.add_argument("candidates_json")
@@ -50,7 +69,7 @@ pages = math.ceil(len(idxs) / PER)
 
 for pg in range(pages):
     chunk = idxs[pg * PER:(pg + 1) * PER]
-    im0 = Image.open(figs / f"frame_{chunk[0]:04d}.jpg")
+    im0 = Image.open(_frame_path(figs, chunk[0]))
     th = int(args.thumb_w * im0.height / im0.width)
     cell_h = th + LABEL_H
     canvas = Image.new("RGB", (args.cols * args.thumb_w, args.rows * cell_h), (20, 20, 24))
@@ -58,7 +77,7 @@ for pg in range(pages):
     for i, idx in enumerate(chunk):
         r, c = divmod(i, args.cols)
         x, y = c * args.thumb_w, r * cell_h
-        im = Image.open(figs / f"frame_{idx:04d}.jpg").resize((args.thumb_w, th))
+        im = Image.open(_frame_path(figs, idx)).resize((args.thumb_w, th))
         canvas.paste(im, (x, y + LABEL_H))
         sec = int(round((idx - 1) * args.interval))
         draw.rectangle([x, y, x + args.thumb_w, y + LABEL_H], fill=(0, 0, 0))

@@ -4,7 +4,9 @@ A content-processing pipeline that turns talks, articles, videos, and threads in
 portable outputs:
 
 1. **Illustrated formatted transcripts** — clean, structured Markdown (+ standalone HTML)
-   with figures/screenshots placed where they belong.
+   with figures/screenshots placed where they belong. Every section and subsection
+   heading of the HTML links back to the Table of Contents — `scripts/heading_backlinks.py`,
+   the last step of every transcript build (see `Notes/FormattedTranscript_Style.md` §5.1).
 2. **Portable HTML slide decks** — self-contained reveal.js decks that render correctly
    even when emailed to someone with no JavaScript tooling installed (images can be
    inlined as base64).
@@ -14,8 +16,8 @@ in `.claude/commands/`. Python helpers in `scripts/` are invoked automatically v
 [`uv run`](https://docs.astral.sh/uv/) — no manual `pip install`.
 
 Supported sources: **YouTube**, **Substack**, **generic web articles**, **local MP4s**,
-**slide PDFs / research papers**, **Udemy courses you own**, **Discord channels**, and
-**Perplexity threads**.
+**slide PDFs / research papers**, **Udemy courses you own**, **Maven cohort
+courses**, **Discord channels**, and **Perplexity threads**.
 
 ## Table of Contents
 
@@ -26,6 +28,7 @@ Supported sources: **YouTube**, **Substack**, **generic web articles**, **local 
     - [`/MP4+FasterWhisp` — one argument, fully automated (recommended)](#mp4fasterwhisp--one-argument-fully-automated-recommended)
     - [`/MP4+WizWhisp` — bring your own transcript](#mp4wizwhisp--bring-your-own-transcript)
     - [`/PDFSlides+WizWhisp` — a slides PDF instead of a video](#pdfslideswizwhisp--a-slides-pdf-instead-of-a-video)
+    - [`/skilljar-course` — a whole Skilljar course module, fetched not recorded](#skilljar-course--a-whole-skilljar-course-module-fetched-not-recorded)
   - [Fetchers — acquire a source](#fetchers--acquire-a-source)
   - [Formatters — build an illustrated transcript](#formatters--build-an-illustrated-transcript)
   - [Slidifiers — build a portable slide deck](#slidifiers--build-a-portable-slide-deck)
@@ -81,7 +84,8 @@ Every source funnels into the same three stages:
 | Local MP4 (one command, auto-transcribed) | `/MP4+FasterWhisp` (transcribe + format **and** slidefy) | | |
 | Local MP4 + your own transcript | `/MP4+WizWhisp` (does format **and** slidefy) | | |
 | Slides PDF + transcript | `/PDFSlides+WizWhisp` (format) | | `/slidefy-pdf` |
-| Udemy course | `/fetch-udemy` | `/format-transcript` | `/slidefy-transcript` |
+| Udemy course | `/fetch-udemy` (fetches **and** formats, per section) | | `/slidefy-transcript` |
+| Maven cohort course | `/fetch-maven` (fetches **and** formats, per document) | | `/slidefy-transcript` |
 | Book summary | (paste/​write) | `/format-summary` | `/slidefy-transcript` |
 | Discord channel | `/fetch-discord` | `/format-transcript` | `/slidefy-transcript` |
 | Perplexity thread | `/perp-to-md` | `/format-transcript` | `/slidefy-transcript` |
@@ -162,8 +166,8 @@ to install beyond the repo, no GPU required, no purchased app.
 
 **Produces**
 ```
-Output/Formatted/{Title}_FORMATTED_TRANSCRIPT.md      # structured transcript
-Output/Formatted/{Title}_FORMATTED_TRANSCRIPT.html    # portable (base64 images, emailable)
+Output/Formatted/{Title}_TRANSCRIPT.md      # structured transcript
+Output/Formatted/{Title}_TRANSCRIPT.html    # portable (base64 images, emailable)
 Output/Slides/{Title}_{N}_SLIDES.html                 # portable reveal.js deck
 ```
 
@@ -228,6 +232,40 @@ slides are already clean figures.
 ```
 Produces `Output/Formatted/{name}.{md,html}`. (For a *deck* from a PDF, use `/slidefy-pdf`.)
 
+#### `/skilljar-course` — a whole Skilljar course module, fetched not recorded
+
+```
+/skilljar-course <course-or-lesson-url> [--module <id|"Section Title"|N>] [--quality 1080|720|480]
+                 [--frame-fps N] [--timestamps module|lesson] [--include-quiz] [--min-run K]
+```
+
+Builds one **module (section)** of a Skilljar course into an illustrated formatted
+transcript. Nothing is screen-recorded and nothing is machine-transcribed — the platform
+serves better sources than a capture can:
+
+| Source | Where it comes from |
+|--------|---------------------|
+| Curriculum (every lesson, in order) | the sidebar of any single lesson page |
+| Lesson video, native 1920×1080 | **Downloaded** from the JW Platform HLS manifest — not screen-recorded. The lesson page carries the media id in `videoJsArgs.assetJWPlayerUrl`; `cdn.jwplayer.com/v2/media/<id>` is public and lists every rendition. See the command doc's *Where the lesson video actually comes from*. |
+| Narration | the publisher's **official English caption track** |
+| Lesson prose + figures | `div.lesson-description-content`, images at native resolution |
+| Notebooks and data files | the lesson's **Downloads** block (CloudFront-signed links) |
+
+```
+/skilljar-course https://anthropic-partners.skilljar.com/claude-in-amazon-bedrock/276716
+/skilljar-course https://anthropic-partners.skilljar.com/claude-with-the-anthropic-api --module "Tool use"
+/skilljar-course https://anthropic-partners.skilljar.com/claude-in-amazon-bedrock/276716 --quality 720 --min-run 3
+```
+
+A bare course URL with no `--module` prints the section tree and stops. Downloads for every
+lesson land in one flat `downloads/` directory at the module root. Figure curation stays a
+deliberate review step (contact sheets → picks), as with the other collation commands.
+
+Outputs `Output/Formatted/Skilljar_{Course}_{Module}_TRANSCRIPT.{md,html}`.
+Credentials: `Cookies/cookies_skilljar.json` (see [Skilljar cookies](#skilljar-cookies-cookies_skilljarjson)).
+
+---
+
 ### Fetchers — acquire a source
 
 #### `/fetch-transcript <youtube-url>`
@@ -276,14 +314,102 @@ interval, and perceptually deduplicate the screenshots.
 `--crop-right 15` ignores a webcam sidebar when deduping Zoom recordings.
 Produces `Input/{slug}_RAW_TRANSCRIPT.txt` and `Input/{slug}_figs/`.
 
-#### `/fetch-udemy <course_url> [--sections 1,3-5] [--lectures 2,4-6] [--list] [--login <email>] [--srt] [--ui]`
-Download Udemy-provided captions for sections/lectures of a course **you own**.
+#### `/fetch-udemy <course_url> [--docs all|01,03-05] [--slides <pdf>] [--list] [--omit article]`
+Turn a Udemy course **you own** into one finished, illustrated formatted transcript per
+section — Markdown **and** portable HTML — in a single run.
 ```
-/fetch-udemy https://www.udemy.com/course/some-slug/ --list                # print curriculum
-/fetch-udemy https://www.udemy.com/course/some-slug/ --login you@email.com  # one-time login
-/fetch-udemy https://www.udemy.com/course/some-slug/ --sections 1,3-5
+/fetch-udemy https://www.udemy.com/course/some-slug/ --list       # curriculum + segment numbers
+/fetch-udemy https://www.udemy.com/course/some-slug/ --docs all --slides Slides.pdf
 ```
-Saves per-section (and combined) Markdown under `Input/`, ready for `/format-transcript`.
+**Probe the DRM first — it is per course, not a Udemy-wide rule.** `asset.stream_urls`
+present means the lecture serves a plain 1080p MP4 and `--figures video` takes real
+frames; null means Widevine, and then figures come from the course's own **slide deck**.
+Where the deck is a whole-course one with a title card per lecture,
+`udemy_pdf_slides.py map` cuts it into per-lecture page ranges by the deck's font
+hierarchy. Where it is a **recap deck** — one summary card per teaching lecture plus a
+section title card — `udemy_recap_slides.py` maps it instead, walking each section's
+cards against its concept lectures and asserting the one-to-one match. Captions, Article
+page text and Resources come from the `api-2.0` endpoints; the whole ordered curriculum
+arrives in one call, so nothing clicks "Next".
+
+A course may instead publish **one slide PDF per section** (CCAR-P: 13 PDFs, 1,300
+pages, every page a full-bleed 1920x1080 image). Neither existing mapper fits -- there
+is no font hierarchy to read, and not every lecture has a card -- so
+`udemy_section_slides.py` maps that shape, matching cards to lectures by title,
+OCR'ing the captions the missing text layer cannot give, and taking `--cross-deck` for
+a deck whose cards belong to other sections. Render those with `--slide-fmt webp`:
+measured, PNG-256 would make the largest document 15.5 MB where WebP at 1440 px is
+4.3 MB, at higher resolution. Where a course ships ONE repository for all its hands-on
+lectures instead of a zip per lecture, `udemy_practice_repo.py --practice-repo` folds
+each lecture's own files in, matched by the repository README's own lesson table.
+
+Two steps fill the gaps a DRM'd course leaves. `udemy_article_pages.py` promotes a
+lecture Udemy publishes as a **written page** into the document body — otherwise the
+section renders as a heading with nothing under it. `udemy_demo_code.py` inlines the zip
+attached to a `[Hands-On Demo]` lecture, which is the closest thing to the screenshot
+that cannot be taken. `udemy_recap_summaries.py` then seeds each section's summary boxes
+from the recap deck's own bullets and reports what is left to write by hand.
+
+Emits the same module-directory contract `/skilljar-course` consumes, so
+`skilljar_build_transcript`, `skilljar_build_doc`, `skilljar_emphasis` and the frame
+tools all run unmodified. A lecture with no slides and no MP4 — a Lab, or a demo under
+DRM — can still be illustrated: record it yourself, drop the MP4 in as `lesson.mp4`, and
+re-run with `--figures video`. Writes to `Output/Formatted/`, verified against the
+[Portability Mandate](CLAUDE.md) on every run.
+
+#### `/fetch-maven <syllabus_lesson_url> [--docs all|02,05] [--list] [--figures auto|slides-only|none]`
+Turn a Maven cohort course **you are enrolled in** into one finished, illustrated
+formatted transcript per document — Markdown **and** portable HTML — in a single run.
+```
+.venv/Scripts/python.exe scripts/maven_catalog.py <lesson-url>              # catalogue + document split
+.venv/Scripts/python.exe scripts/maven_course.py <catalog.json> --docs 05   # build one document
+```
+**The easiest platform in this repo, with one gotcha.** The whole syllabus — every
+lesson's body — arrives in a *single* page fetch from `__NEXT_DATA__`; the video is
+unencrypted 1080p Mux HLS; every lecture carries the publisher's own punctuated English
+captions and the instructors' own chapter markers; and the slide decks are native
+1920×1080 vector PDFs on open URLs. The gotcha: Mux playback tokens are referrer-
+restricted, so every request needs `Referer: https://maven.com/` or it returns
+`403 … "not_authorized"`, which looks like an auth failure and is not one.
+
+**Slides are timed, not spread.** Because the video renders the same deck,
+`maven_slide_times.py align` matches deck pages to video frames by ink-mask Dice and
+gives every figure the second it actually appeared — where `/fetch-udemy` must spread a
+lecture's slides evenly under DRM. A lecture is restricted to the pages of **its own
+deck** (a deck attachment covers the lessons that follow it), and within a deck pages are
+consumed monotonically — enforced as a floor during matching and as an assertion that
+refuses to continue on a crossing. Deck **coverage** then classifies each lecture
+automatically: ≥ 70 % means the deck illustrates it, below that its figures come from
+curated video frames and only that lecture is re-pulled at 1080p.
+
+Not every lecture is a clean render, and the ones that are not fail *silently* — the
+alignment still succeeds, it just places a few pages in the wrong order. So the slide
+rectangle is measured rather than assumed: a matte, a layout that changes mid-lecture, a
+browser URL bar detached from the slide by black, and a leftover tab bar flush against it
+are each resolved separately, and a presenter composited over the deck or the
+presentation tool's own dark toolbar are masked out of **both** sides of the comparison.
+Measured on the worst lecture: 7 of 21 pages placed and one out of time order → **20 of
+21, strictly ordered**.
+
+Publisher chapter markers become `###` subsections (`maven_chapters.py`), so the
+document's structure is the instructors' own outline. The caption tracks are
+publisher-grade but mis-hear technical names heavily (`emails` → evals, `cloud model` →
+Claude model, `LIMSA judge` → LLM-as-a-judge), so a course-root `corrections.json` with
+`says`/`shows`/`declare` labels is part of the job, not an optional polish.
+
+**Every reference is checked before it ships.** Each document ends with a References
+table built by `maven_references.py` from the lesson pages' own hrefs plus an authored
+`references.json` for the papers, tools and benchmarks the narration names but never
+links. `check_links.py` requests each URL through an escalating ladder (library UA →
+Chrome UA → Safari UA → headless Chromium) because plenty of live sites refuse a bare
+client; dead links are reported and **never written**, sign-in-gated ones are linked and
+flagged. Verdicts cache in `links_cache.json`.
+
+`check_corrections.py` catches the other silent failure: a correction rule whose pattern
+never matches, leaving the mis-hearing in the text while the header claims it was fixed.
+
+Emits the same module-directory contract `/skilljar-course` consumes. Writes to
+`Output/Formatted/`, verified against the [Portability Mandate](CLAUDE.md) on every run.
 
 #### `/fetch-discord <channel_id> [--token <token>] [--after YYYY-MM-DD] [--before YYYY-MM-DD]`
 Export a Discord channel (messages, @mentions, images, embeds, reactions) to a single
@@ -312,7 +438,7 @@ structured Markdown: H1/H2/H3 hierarchy, TOC with anchors, 5-minute `*[~0:00]*` 
 /format-transcript Input/My_Video_RAW_TRANSCRIPT.md
 /format-transcript Input/the-pulse-162_RAW_SUBSTACK.md
 ```
-Produces `Output/{name}_FORMATTED_TRANSCRIPT.md` (or `_FORMATTED_SUBSTACK.md`) + HTML.
+Produces `Output/{name}_TRANSCRIPT.md` (or `_SUBSTACK.md`) + HTML.
 
 #### `/format-youtube <filepath>`
 Like `/format-transcript`, but also discovers every screenshot from `/fetch-youtube`
@@ -321,7 +447,7 @@ the start of its section, fixes relative paths, and verifies **no screenshot is 
 ```
 /format-youtube The_Engineering_that_Runs_the_Digital_World_RAW_TRANSCRIPT.md
 ```
-Produces `Output/Formatted/{name}_FORMATTED_TRANSCRIPT.md` + HTML.
+Produces `Output/Formatted/{name}_TRANSCRIPT.md` + HTML.
 
 #### `/format-mp4 <slug_or_file>`
 Format a raw Whisper transcript from `/fetch-mp4` into a structured document with the
@@ -330,7 +456,7 @@ deduplicated screenshots embedded.
 /format-mp4 20260409_204007
 /format-mp4 Input/MyTalk_RAW_TRANSCRIPT.txt
 ```
-Produces `Output/Formatted/{name}_FORMATTED_TRANSCRIPT.md` + HTML.
+Produces `Output/Formatted/{name}_TRANSCRIPT.md` + HTML.
 
 #### `/format-summary <filepath>`
 Turn a raw book-summary Markdown file into a structured document (chaptered headings, TOC,
@@ -339,7 +465,7 @@ source references. Use it for book/report summaries rather than spoken transcrip
 ```
 /format-summary Input/Atomic_Habits_summary.md
 ```
-Produces `Output/Formatted/{name}_FORMATTED.md` + HTML.
+Produces `Output/Formatted/{name}.md` + HTML.
 
 #### `/format-bytebytego <arguments>`
 Specialized, house-style formatter for a **local MP4 lecture/office-hours recording + its
@@ -360,8 +486,8 @@ Reynolds): one idea per slide, minimal text, big numbers as anchors, dark theme
 #### `/slidefy-transcript <filepath> [num_slides]`
 Summarize any formatted transcript into a deck (default **12** slides).
 ```
-/slidefy-transcript Output/My_Video_FORMATTED_TRANSCRIPT.md
-/slidefy-transcript Output/My_Video_FORMATTED_TRANSCRIPT.md 15
+/slidefy-transcript Output/My_Video_TRANSCRIPT.md
+/slidefy-transcript Output/My_Video_TRANSCRIPT.md 15
 ```
 Produces `Output/{name}_SLIDES.html`.
 
@@ -369,13 +495,13 @@ Produces `Output/{name}_SLIDES.html`.
 Like `/slidefy-transcript`, but adds a dedicated **screenshot slide** for every captured
 video frame and guarantees all of them appear (slide count grows to fit).
 ```
-/slidefy-youtube Output/Formatted/My_Video_FORMATTED_TRANSCRIPT.md
+/slidefy-youtube Output/Formatted/My_Video_TRANSCRIPT.md
 ```
 
 #### `/slidefy-mp4 <filepath> [num_slides]`
 Slidify a `/format-mp4` transcript with its embedded screenshots (default **20** slides).
 ```
-/slidefy-mp4 Output/Formatted/MyTalk_FORMATTED_TRANSCRIPT.md 24
+/slidefy-mp4 Output/Formatted/MyTalk_TRANSCRIPT.md 24
 ```
 
 #### `/slidefy-pdf <pdf_path> [num_slides] [--slug NAME] [--dpi N] [--out DIR]`
@@ -444,6 +570,21 @@ technique.
 /cn-figures-to-eng Input/roadmap_cn.png --scale 3 --transparent
 ```
 
+#### `/pngs-to-csv <png> [<png> ...] [options]`
+Reconstruct a **single CSV** from PNG screenshots of a spreadsheet, supplied in **row order**
+(image 1 = top rows, image 2 = the next block, …). Reads the images directly — no OCR binary —
+and guards the three failure modes that make screenshot transcription unreliable: it **proves
+contiguity at each seam** from the row-number gutter (screenshots usually overlap by a row and
+occasionally skip one), **recovers values cut off by an image edge** from the adjoining image,
+and **flags text clipped by a column boundary** as inferred rather than copying the truncation.
+Numeric columns get a second pass with the identifier column cropped alongside them so a value
+cannot drift onto the wrong row. Emits with Python's `csv` module and validates by reading the
+file back. Options: `--out PATH`, `--delimiter CHAR`, `--no-header`.
+```
+/pngs-to-csv Input/tickers.png Input/tickers_02.png
+/pngs-to-csv Input/sheet_*.png --out Output/holdings.csv
+```
+
 ---
 
 ## End-to-End Examples
@@ -452,14 +593,14 @@ technique.
 ```
 /fetch-transcript https://youtu.be/W-jdh08zEGM
 /format-transcript Input/AI_Arms_Race..._RAW_TRANSCRIPT.md
-/slidefy-transcript Output/AI_Arms_Race..._FORMATTED_TRANSCRIPT.md
+/slidefy-transcript Output/AI_Arms_Race..._TRANSCRIPT.md
 ```
 
 **YouTube (with screenshots):**
 ```
 /fetch-youtube https://youtu.be/16zrEPOsIcI --offset 2
 /format-youtube The_Engineering_that_Runs_the_Digital_World_RAW_TRANSCRIPT.md
-/slidefy-youtube Output/Formatted/The_Engineering_that_Runs_the_Digital_World_FORMATTED_TRANSCRIPT.md
+/slidefy-youtube Output/Formatted/The_Engineering_that_Runs_the_Digital_World_TRANSCRIPT.md
 ```
 The deck interleaves content slides with one screenshot slide per topic boundary.
 
@@ -506,6 +647,16 @@ also checks `~/cookies_substack.json`. Free posts need no cookies.
 > This token grants full access to your Discord account. Never commit or share it; rotate it
 > (change your password) after use.
 
+### Skilljar cookies (`cookies_skilljar.json`)
+Sign in at your Skilljar portal (e.g. `https://anthropic-partners.skilljar.com`) in Chrome or
+Edge, then export with the Cookie-Editor extension (**Export → Export as JSON**) to
+`Cookies/cookies_skilljar.json`. The default `Cookies/<host>_cookies.json` name is also found.
+Only `sj_sessionid` and `sj_csrftoken` matter; the video and attachment CDNs need no cookies.
+Check them any time with:
+```
+.venv/Scripts/python.exe scripts/skilljar_auth.py --check https://anthropic-partners.skilljar.com/<course-slug>
+```
+
 ### Udemy cookies (`cookies_udemy.json`)
 Run `/fetch-udemy <course_url> --login you@email.com` once to complete the email + 6-digit-code
 login in a visible browser; the command saves `cookies_udemy.json` for subsequent runs.
@@ -534,8 +685,8 @@ login in a visible browser; the command saves `cookies_udemy.json` for subsequen
 | `*_RAW_TRANSCRIPT.{md,txt}` | Unformatted YouTube/MP4 transcript |
 | `*_RAW_SUBSTACK.md` | Unformatted Substack article |
 | `*_RAW_ARTICLE.md` | Unformatted web article / Discord export |
-| `*_FORMATTED_TRANSCRIPT.md` | Structured transcript from a `format-*` command |
-| `*_FORMATTED_SUBSTACK.md` | Structured Substack article |
+| `*_TRANSCRIPT.md` | Structured transcript from a `format-*` command |
+| `*_SUBSTACK.md` | Structured Substack article |
 | `*_SLIDES.html` | reveal.js slide deck from a `slidefy-*` command |
 | `*.pptx` | Image-based PowerPoint export from `/html2pptx_image` |
 | `*_figs/` | Figures for an article, or screenshot frames for a video |

@@ -152,7 +152,7 @@ Most YouTube presenters spend the majority of screen time as a talking head. Cha
    - Number of screenshots captured (and their directory)
    - Remind the user they can run:
      - `/format-youtube {slug}_RAW_TRANSCRIPT.md` to create a formatted transcript with embedded figures
-     - `/slidefy-youtube Output/Formatted/{slug}_FORMATTED_TRANSCRIPT.md` to create slides with screenshots
+     - `/slidefy-youtube Output/Formatted/{slug}_TRANSCRIPT.md` to create slides with screenshots
 
 ## Error Handling
 
@@ -194,3 +194,33 @@ When processing multiple videos in one session:
 /fetch-youtube https://youtu.be/uVZMc-i5EEs --offset 2
 /fetch-youtube https://youtu.be/uVZMc-i5EEs --timestamps 3:51,5:38,12:06
 ```
+
+---
+
+## House rule — heading → TOC backlinks
+
+Every formatted HTML this repo produces must have **every H2 and H3 heading link
+back to its Table of Contents**. These documents run to 20+ sections and several MB, and
+that backlink is the reader's way back to the map, so it is not optional polish.
+
+**How** — one idempotent command, run *last*, after any other HTML post-processor
+(`summary_boxes apply`, `caption_figures`), so nothing rewrites the headings afterwards:
+
+```
+.venv/Scripts/python.exe scripts/heading_backlinks.py "Output/Formatted/<built>.html"
+```
+
+(From inside `Output/Formatted/`, as the themed pandoc builds run:
+`../../.venv/Scripts/python.exe ../../scripts/heading_backlinks.py "<built>.html"`.)
+
+**Hints, rationale, the CSS contract and the verification check:**
+[`Notes/FormattedTranscript_Style.md` §5.1](../../Notes/FormattedTranscript_Style.md)
+— plus the docstring of `scripts/heading_backlinks.py` itself. Verify with
+`class="toclink"` count == `<h2 id=` + `<h3 id=` count − 1 (the TOC does not link to
+itself). `--strip` reverses it.
+
+**For this command:** it does not build a formatted-transcript HTML itself, so there is
+nothing to run here *today*. Apply the rule the moment that changes — if this command
+grows an HTML document with a Table of Contents, or you hand its output to a `/format-*`
+command, that document gets the backlinks. **Slide decks are exempt**: a reveal.js deck
+has no TOC, and its navigation is the deck itself.

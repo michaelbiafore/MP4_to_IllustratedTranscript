@@ -89,9 +89,22 @@ def resolve_image_url(src: str, base_url: str) -> str:
     if re.match(r'https?://i\d\.wp\.com/', absolute):
         return urlparse(absolute)._replace(query="").geturl()
 
-    # Medium: miro.medium.com/v2/resize:fit:N/{id}
-    if "miro.medium.com" in absolute and "resize:fit:" in absolute:
-        return re.sub(r'resize:fit:\d+/', 'max/', absolute)
+    # Medium: miro.medium.com/v2/{transform}/{transform}/.../{id}
+    #
+    # The v2 path is a chain of transform segments followed by the image id, e.g.
+    #   /v2/resize:fit:700/format:webp/1*9UjKmCPPAw6u_9OyQNvcbg.png
+    # Dropping every transform leaves /v2/{id}, which serves the author's upload at
+    # its original resolution. Every transform segment carries a colon and the id
+    # never does, so "keep the last segment, drop the colon-bearing ones" is exact.
+    #
+    # Do NOT rewrite these to /v2/max/{id} — Medium answers that with HTTP 400, which
+    # silently dropped every figure of a fetch on 27 Dec 2026. The legacy v1 form
+    # (/max/{width}/{id}) does still work, so leave non-v2 paths alone.
+    if "miro.medium.com" in parsed.netloc and parsed.path.startswith("/v2/"):
+        segments = [s for s in parsed.path[len("/v2/"):].split("/") if s]
+        if segments:
+            return f"{parsed.scheme}://{parsed.netloc}/v2/{segments[-1]}"
+        return absolute
 
     # Cloudinary: res.cloudinary.com/.../w_N,h_N,.../{path}
     if "res.cloudinary.com" in absolute:
@@ -243,8 +256,12 @@ async def collect_and_download_images(
     base_url: str,
     figs_dir: Path,
     page,
-) -> None:
-    """Collect images from content, resolve URLs, download, and update soup in-place."""
+) -> int:
+    """Collect images from content, resolve URLs, download, and update soup in-place.
+
+    Returns the number of figures that could not be downloaded from any URL, so the
+    caller can refuse to report success on a fetch that silently lost its figures.
+    """
     seen_urls = set()
     images = []
 
@@ -272,49 +289,90 @@ async def collect_and_download_images(
             continue
         seen_urls.add(dedup_key)
 
-        images.append((img, resolved))
+        # Carry the as-served URL alongside the rewritten one. The rewrites above chase
+        # original resolution and each one is a guess about a CDN's path grammar; the
+        # as-served URL is the one the page itself just rendered, so it always works.
+        # Trying it second turns a wrong rewrite into a resolution loss, not a lost figure.
+        images.append((img, resolved, urljoin(base_url, src)))
 
     if not images:
         print("  No article images found")
-        return
+        return 0
 
     figs_dir.mkdir(parents=True, exist_ok=True)
     print(f"  Found {len(images)} images to download")
 
-    for idx, (img, img_url) in enumerate(images, start=1):
-        try:
-            response = await page.request.get(img_url, timeout=15000)
-            if not response.ok:
-                print(f"  Warning: HTTP {response.status} for {img_url[:80]}")
-                continue
+    lost = 0
+    downgraded = 0
 
-            body = await response.body()
-            # Skip tiny files (icons, spacers)
-            if len(body) < 5000:
-                print(f"  Skipping tiny image ({len(body)} bytes): {img_url[:60]}")
-                continue
+    for idx, (img, resolved_url, served_url) in enumerate(images, start=1):
+        # Try the original-resolution rewrite first, then the URL the page served.
+        candidates = [("original-resolution", resolved_url)]
+        if served_url != resolved_url:
+            candidates.append(("as-served", served_url))
 
-            ct = response.headers.get("content-type", "")
-            ext = guess_extension(img_url, ct)
-            filename = f"fig_{idx:02d}{ext}"
-            local_path = figs_dir / filename
-            local_path.write_bytes(body)
+        saved = False
+        failures = []
 
-            # Update soup
-            img["src"] = f"{figs_dir.name}/{filename}"
+        for label, img_url in candidates:
+            try:
+                response = await page.request.get(img_url, timeout=15000)
+                if not response.ok:
+                    failures.append(f"HTTP {response.status} ({label}) {img_url[:80]}")
+                    continue
 
-            caption = find_image_caption(img)
-            if caption:
-                img["alt"] = f"Figure {idx}: {caption}"
-            else:
-                img["alt"] = f"Figure {idx}"
+                body = await response.body()
+                # Skip tiny files (icons, spacers)
+                if len(body) < 5000:
+                    print(f"  Skipping tiny image ({len(body)} bytes): {img_url[:60]}")
+                    saved = True
+                    break
 
-            size_kb = len(body) / 1024
-            cap_display = f" — {caption[:50]}" if caption else ""
-            print(f"  Downloaded: {filename} ({size_kb:.0f} KB){cap_display}")
+                ct = response.headers.get("content-type", "")
+                ext = guess_extension(img_url, ct)
+                filename = f"fig_{idx:02d}{ext}"
+                local_path = figs_dir / filename
+                local_path.write_bytes(body)
 
-        except Exception as e:
-            print(f"  Warning: Failed to download {img_url[:80]}: {e}")
+                # Update soup
+                img["src"] = f"{figs_dir.name}/{filename}"
+
+                caption = find_image_caption(img)
+                if caption:
+                    img["alt"] = f"Figure {idx}: {caption}"
+                else:
+                    img["alt"] = f"Figure {idx}"
+
+                size_kb = len(body) / 1024
+                cap_display = f" — {caption[:50]}" if caption else ""
+                note = ""
+                if label != "original-resolution":
+                    downgraded += 1
+                    note = "  [FELL BACK to the page's resized copy — the rewrite rule for "
+                    note += f"{urlparse(resolved_url).netloc} is wrong; see resolve_image_url()]"
+                print(f"  Downloaded: {filename} ({size_kb:.0f} KB){cap_display}{note}")
+                saved = True
+                break
+
+            except Exception as e:
+                failures.append(f"{type(e).__name__} ({label}) {img_url[:80]}: {e}")
+
+        if not saved:
+            lost += 1
+            print(f"  ERROR: figure {idx} could not be downloaded from any URL:")
+            for f in failures:
+                print(f"    - {f}")
+
+    # A dropped figure must never pass as success. Before this reporting existed, a bad
+    # Medium rewrite printed four warnings, exited 0, and the article shipped with bare
+    # "!" placeholders where its figures belonged (27 Dec 2026).
+    if downgraded:
+        print(f"  NOTE: {downgraded} of {len(images)} figures fell back to the page's "
+              f"resized copy and are NOT at original resolution.")
+    if lost:
+        print(f"  FAILED: {lost} of {len(images)} figures could not be downloaded at all.")
+
+    return lost
 
 
 def html_to_markdown(html: str, title: str, subtitle: str | None = None) -> str:
@@ -498,7 +556,7 @@ async def fetch_article(url: str, cookies_path: Path | None = None):
 
         # Download images
         print("\nDownloading figures...")
-        await collect_and_download_images(container, final_url, figs_dir, page)
+        lost_figures = await collect_and_download_images(container, final_url, figs_dir, page)
 
         await browser.close()
 
@@ -547,7 +605,9 @@ async def fetch_article(url: str, cookies_path: Path | None = None):
                 slug_from_substack = output_path.stem.replace("_RAW_SUBSTACK", "")
                 figs_dir_sub = Path("Input") / f"{slug_from_substack}_figs"
                 fig_count = len(list(figs_dir_sub.glob("fig_*"))) if figs_dir_sub.exists() else 0
-                return output_path, fig_count
+                # fetch_substack.py does its own figure accounting, so nothing is
+                # known to be lost on this path.
+                return output_path, fig_count, 0
         else:
             print("  No cookies_substack.json found — saving paywalled content as-is")
 
@@ -574,8 +634,12 @@ async def fetch_article(url: str, cookies_path: Path | None = None):
     for line in markdown.split("\n")[:15]:
         print(f"  {line[:100]}")
 
+    if lost_figures:
+        print(f"\nWARNING: {lost_figures} figure(s) are MISSING from this article. "
+              f"Do not format it until they are recovered.")
+
     print(f"\nNext step: /format-transcript {output_path.name}")
-    return output_path, fig_count
+    return output_path, fig_count, lost_figures
 
 
 def main():
@@ -584,7 +648,12 @@ def main():
     parser.add_argument("--cookies", "-c", type=Path, help="Path to cookies JSON file")
     args = parser.parse_args()
 
-    asyncio.run(fetch_article(args.url, args.cookies))
+    _, _, lost_figures = asyncio.run(fetch_article(args.url, args.cookies))
+
+    # Exit non-zero when a figure was lost. An article whose figures silently vanished
+    # is not a successful fetch, and a caller that checks only the exit code must see it.
+    if lost_figures:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
