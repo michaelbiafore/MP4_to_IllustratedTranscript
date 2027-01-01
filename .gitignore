@@ -53,8 +53,17 @@ Input/
 Output/
 .cache/
 
-# Scratch / reconstruction working directories
+# Session cookies and auth dumps. The filename patterns at the top of this file
+# already catch today's contents, but ignore the whole directory so a future file
+# that happens not to match a pattern cannot be staged by accident.
+Cookies/
+
+# Scratch / reconstruction working directories.
+# scratch/ is ~3 GB of per-project working files (video frames, logs, probes).
+# Document sources that must be kept are force-added: `git add -f scratch/<dir>`,
+# and stay tracked afterwards because ignore rules do not apply to tracked files.
 _recon_work/
+scratch/
 
 # Redundant extracted archives (the unpacked directory is what we keep)
 Refs/*.zip
